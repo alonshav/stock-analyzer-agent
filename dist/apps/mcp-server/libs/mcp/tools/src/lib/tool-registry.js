@@ -28,12 +28,16 @@ var import_dcf_calculator = require("./dcf/dcf-calculator");
 var import_utils = require("@stock-analyzer/shared/utils");
 var import_generate_pdf_tool = require("./pdf/generate-pdf-tool");
 var import_types2 = require("@stock-analyzer/shared/types");
+var import_sentiment_data_fetcher = require("./sentiment/sentiment-data-fetcher");
+var import_news_data_fetcher = require("./news/news-data-fetcher");
 class ToolRegistry {
   constructor(cacheManager, rateLimiter) {
     this.cacheManager = cacheManager;
     this.rateLimiter = rateLimiter;
     this.companyDataFetcher = new import_company_data_fetcher.CompanyDataFetcher(cacheManager, rateLimiter);
     this.dcfCalculator = new import_dcf_calculator.DCFCalculator();
+    this.sentimentDataFetcher = new import_sentiment_data_fetcher.SentimentDataFetcher(cacheManager, rateLimiter);
+    this.newsDataFetcher = new import_news_data_fetcher.NewsDataFetcher(cacheManager, rateLimiter);
   }
   /**
    * Get all available tools as MCP Tool definitions
@@ -47,13 +51,21 @@ class ToolRegistry {
 CRITICAL: Call this tool ONLY ONCE per analysis. It returns everything you need:
 - Company profile (sector, industry, market cap, description)
 - Current stock quote (price, volume, day change)
-- Last 4 quarters of income statements (revenue, earnings, margins)
-- Last 4 quarters of balance sheets (assets, liabilities, equity)
-- Last 4 quarters of cash flow statements (operating, investing, financing)
+- Income statements (revenue, earnings, margins)
+- Balance sheets (assets, liabilities, equity)
+- Cash flow statements (operating, investing, financing)
 
-This single call provides sufficient data for complete analysis. The data is optimized
-to stay within Claude's 25K token tool response limit while providing comprehensive
-financial coverage (1 year of quarterly data).
+FLEXIBLE DATA RETRIEVAL:
+- Default: 4 quarters of data (1 year) - optimized for token limits
+- Trend analysis: Use limit=8 for 2 years of quarterly data
+- Earnings analysis: Use limit=4-8 depending on depth needed
+- Quick checks: Use limit=1-2 for recent data only
+- Annual data: Use period='annual' for yearly financials
+
+STAY WITHIN TOKEN LIMITS:
+- 4 quarters (default): ~15K tokens - safe for all use cases
+- 8 quarters: ~25K tokens - use only when trend analysis is critical
+- Consider using limit=2 for quick sentiment/news analysis
 
 DO NOT make multiple calls - all essential data is included in one response.`,
         inputSchema: {
@@ -61,7 +73,20 @@ DO NOT make multiple calls - all essential data is included in one response.`,
           properties: {
             ticker: {
               type: "string",
-              description: "Stock ticker symbol (e.g., AAPL, GOOGL). This is the ONLY parameter needed."
+              description: "Stock ticker symbol (e.g., AAPL, GOOGL)"
+            },
+            period: {
+              type: "string",
+              enum: ["quarter", "annual"],
+              description: 'Time period for financial data. Default: "quarter" (quarterly data)',
+              default: "quarter"
+            },
+            limit: {
+              type: "number",
+              description: "Number of periods to fetch. Default: 4 (1 year of quarterly data). Use 8 for 2-year trends, 1-2 for quick analysis.",
+              default: 4,
+              minimum: 1,
+              maximum: 12
             }
           },
           required: ["ticker"]
@@ -123,6 +148,70 @@ DO NOT make multiple calls - all essential data is included in one response.`,
           properties: {}
         }
       },
+      {
+        name: import_types2.ToolName.FETCH_SENTIMENT_DATA,
+        description: `Fetch sentiment analysis data for a stock ticker.
+
+Returns:
+- News sentiment from multiple sources
+- Social media sentiment (Twitter, Reddit, StockTwits)
+- Analyst ratings and grades
+- Sentiment trend changes
+
+Use this to gauge market mood and investor sentiment for investment decisions.`,
+        inputSchema: {
+          type: "object",
+          properties: {
+            ticker: {
+              type: "string",
+              description: "Stock ticker symbol (e.g., AAPL, TSLA)"
+            },
+            includeNews: {
+              type: "boolean",
+              description: "Include news sentiment analysis",
+              default: true
+            },
+            includeSocial: {
+              type: "boolean",
+              description: "Include social media sentiment",
+              default: true
+            },
+            includeGrades: {
+              type: "boolean",
+              description: "Include analyst grades",
+              default: true
+            }
+          },
+          required: ["ticker"]
+        }
+      },
+      {
+        name: import_types2.ToolName.FETCH_NEWS,
+        description: `Fetch recent news articles for a stock ticker.
+
+Returns up to 20 recent news articles with:
+- Headline and summary
+- Publication date and source
+- News URL
+- Related tickers
+
+Use this to understand recent developments affecting the stock.`,
+        inputSchema: {
+          type: "object",
+          properties: {
+            ticker: {
+              type: "string",
+              description: "Stock ticker symbol"
+            },
+            limit: {
+              type: "number",
+              description: "Number of articles to fetch (max 20)",
+              default: 10
+            }
+          },
+          required: ["ticker"]
+        }
+      },
       import_generate_pdf_tool.generatePDFTool
     ];
   }
@@ -139,15 +228,20 @@ DO NOT make multiple calls - all essential data is included in one response.`,
         return await this.handleTestApiConnection();
       case import_types2.ToolName.GENERATE_PDF:
         return await (0, import_generate_pdf_tool.handleGeneratePDF)(args);
+      case import_types2.ToolName.FETCH_SENTIMENT_DATA:
+        return await this.handleFetchSentimentData(args);
+      case import_types2.ToolName.FETCH_NEWS:
+        return await this.handleFetchNews(args);
       default:
         throw new Error(`Unknown tool: ${name}`);
     }
   }
   async handleFetchCompanyData(args) {
-    const { ticker } = args;
+    const { ticker, period = "quarter", limit = 4 } = args;
     if (!ticker) {
       throw new Error("Ticker symbol is required");
     }
+    const validatedLimit = Math.min(Math.max(limit, 1), 12);
     const dataTypes = [
       "profile",
       "quote",
@@ -156,9 +250,8 @@ DO NOT make multiple calls - all essential data is included in one response.`,
       "cash_flow"
     ];
     const options = {
-      period: "quarter",
-      limit: 4
-      // 4 quarters = 1 year, optimized for token limits
+      period,
+      limit: validatedLimit
     };
     const data = await this.companyDataFetcher.fetchData(ticker, dataTypes, options);
     return {
@@ -265,6 +358,43 @@ Please check:
         ]
       };
     }
+  }
+  async handleFetchSentimentData(args) {
+    const { ticker, includeNews, includeSocial, includeGrades } = args;
+    if (!ticker) {
+      throw new Error("Ticker symbol is required");
+    }
+    const sentimentData = await this.sentimentDataFetcher.fetchSentimentData(ticker, {
+      includeNews: includeNews !== false,
+      includeSocial: includeSocial !== false,
+      includeGrades: includeGrades !== false
+    });
+    return {
+      content: [
+        {
+          type: "text",
+          text: JSON.stringify(sentimentData, null, 2)
+        }
+      ]
+    };
+  }
+  async handleFetchNews(args) {
+    const { ticker, limit = 10 } = args;
+    if (!ticker) {
+      throw new Error("Ticker symbol is required");
+    }
+    const newsData = await this.newsDataFetcher.fetchNews(ticker, {
+      limit: Math.min(limit, 20)
+      // Cap at 20
+    });
+    return {
+      content: [
+        {
+          type: "text",
+          text: JSON.stringify(newsData, null, 2)
+        }
+      ]
+    };
   }
   /**
    * Get company data fetcher instance (for direct use in Agent)

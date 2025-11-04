@@ -39,13 +39,21 @@ class CacheManager {
       ["balance_sheet", 3600],
       ["cash_flow", 3600],
       ["ratios", 3600],
-      ["key_metrics", 3600]
+      ["key_metrics", 3600],
+      ["news_sentiment", 3600],
+      // 1 hour
+      ["social_sentiment", 1800],
+      // 30 minutes
+      ["sentiment_changes", 1800],
+      // 30 minutes
+      ["stock_grades", 86400],
+      // 24 hours
+      ["stock_news", 1800]
+      // 30 minutes
     ]);
     this.cache.on("expired", (key, value) => {
-      console.error(`Cache expired for key: ${key}`);
     });
     this.cache.on("flush", () => {
-      console.error("Cache flushed");
     });
   }
   generateKey(ticker, dataType, additionalParams) {
@@ -60,10 +68,8 @@ class CacheManager {
     try {
       const value = this.cache.get(key);
       if (value !== void 0) {
-        console.error(`Cache hit for key: ${key}`);
         return value;
       }
-      console.error(`Cache miss for key: ${key}`);
       return null;
     } catch (error) {
       console.error(`Error getting cache for key ${key}:`, error);
@@ -74,9 +80,6 @@ class CacheManager {
     try {
       const ttl = dataType ? this.cacheTTLs.get(dataType) || this.defaultTTL : this.defaultTTL;
       const success = this.cache.set(key, value, ttl);
-      if (success) {
-        console.error(`Cache set for key: ${key} with TTL: ${ttl}s`);
-      }
       return success;
     } catch (error) {
       console.error(`Error setting cache for key ${key}:`, error);

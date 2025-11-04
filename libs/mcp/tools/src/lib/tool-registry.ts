@@ -43,13 +43,21 @@ export class ToolRegistry {
 CRITICAL: Call this tool ONLY ONCE per analysis. It returns everything you need:
 - Company profile (sector, industry, market cap, description)
 - Current stock quote (price, volume, day change)
-- Last 4 quarters of income statements (revenue, earnings, margins)
-- Last 4 quarters of balance sheets (assets, liabilities, equity)
-- Last 4 quarters of cash flow statements (operating, investing, financing)
+- Income statements (revenue, earnings, margins)
+- Balance sheets (assets, liabilities, equity)
+- Cash flow statements (operating, investing, financing)
 
-This single call provides sufficient data for complete analysis. The data is optimized
-to stay within Claude's 25K token tool response limit while providing comprehensive
-financial coverage (1 year of quarterly data).
+FLEXIBLE DATA RETRIEVAL:
+- Default: 4 quarters of data (1 year) - optimized for token limits
+- Trend analysis: Use limit=8 for 2 years of quarterly data
+- Earnings analysis: Use limit=4-8 depending on depth needed
+- Quick checks: Use limit=1-2 for recent data only
+- Annual data: Use period='annual' for yearly financials
+
+STAY WITHIN TOKEN LIMITS:
+- 4 quarters (default): ~15K tokens - safe for all use cases
+- 8 quarters: ~25K tokens - use only when trend analysis is critical
+- Consider using limit=2 for quick sentiment/news analysis
 
 DO NOT make multiple calls - all essential data is included in one response.`,
         inputSchema: {
@@ -57,7 +65,20 @@ DO NOT make multiple calls - all essential data is included in one response.`,
           properties: {
             ticker: {
               type: 'string',
-              description: 'Stock ticker symbol (e.g., AAPL, GOOGL). This is the ONLY parameter needed.',
+              description: 'Stock ticker symbol (e.g., AAPL, GOOGL)',
+            },
+            period: {
+              type: 'string',
+              enum: ['quarter', 'annual'],
+              description: 'Time period for financial data. Default: "quarter" (quarterly data)',
+              default: 'quarter',
+            },
+            limit: {
+              type: 'number',
+              description: 'Number of periods to fetch. Default: 4 (1 year of quarterly data). Use 8 for 2-year trends, 1-2 for quick analysis.',
+              default: 4,
+              minimum: 1,
+              maximum: 12,
             },
           },
           required: ['ticker'],
@@ -210,15 +231,17 @@ Use this to understand recent developments affecting the stock.`,
   }
 
   private async handleFetchCompanyData(args: any) {
-    const { ticker } = args;
+    const { ticker, period = 'quarter', limit = 4 } = args;
 
     if (!ticker) {
       throw new Error('Ticker symbol is required');
     }
 
-    // Fixed configuration optimized for Claude's 25K token tool response limit
-    // Fetch: profile, quote, and 4 quarters of essential financials
-    // This keeps response under 25K tokens even for large-cap companies
+    // Validate limit to stay within token boundaries
+    const validatedLimit = Math.min(Math.max(limit, 1), 12);
+
+    // Fetch comprehensive financial data
+    // Period and limit are now configurable by the LLM
     const dataTypes: DataType[] = [
       'profile',
       'quote',
@@ -227,8 +250,8 @@ Use this to understand recent developments affecting the stock.`,
       'cash_flow',
     ];
     const options = {
-      period: 'quarter' as const,
-      limit: 4  // 4 quarters = 1 year, optimized for token limits
+      period: period as 'quarter' | 'annual',
+      limit: validatedLimit
     };
 
     const data = await this.companyDataFetcher.fetchData(ticker, dataTypes, options);

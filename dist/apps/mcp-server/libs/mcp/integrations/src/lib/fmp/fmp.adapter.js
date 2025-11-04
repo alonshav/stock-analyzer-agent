@@ -205,9 +205,78 @@ class FMPAdapter {
       cashFlowStatements
     };
   }
+  // Sentiment & News endpoints
+  async getStockNewsSentiment(ticker, page = 0) {
+    try {
+      const response = await this.client.get(`/v4/stock-news-sentiments-rss-feed`, {
+        params: { page }
+      });
+      const allNews = response.data || [];
+      return allNews.filter(
+        (news) => news.symbol?.toUpperCase() === ticker.toUpperCase()
+      );
+    } catch (error) {
+      console.error("Error fetching stock news sentiment:", error);
+      throw error;
+    }
+  }
+  async getSocialSentiment(ticker) {
+    try {
+      const response = await this.client.get(`/v4/historical/social-sentiment`, {
+        params: { symbol: ticker.toUpperCase(), page: 0 }
+      });
+      const data = response.data;
+      if (!data || data.length === 0)
+        return null;
+      return data[0];
+    } catch (error) {
+      console.error("Error fetching social sentiment:", error);
+      throw error;
+    }
+  }
+  async getSocialSentimentChanges(ticker, source = "stocktwits", type = "bullish") {
+    try {
+      const response = await this.client.get(`/v4/social-sentiments/change`, {
+        params: {
+          symbol: ticker.toUpperCase(),
+          source,
+          type
+        }
+      });
+      return response.data || [];
+    } catch (error) {
+      console.error("Error fetching social sentiment changes:", error);
+      return [];
+    }
+  }
+  async getStockGrades(ticker, limit = 10) {
+    try {
+      const response = await this.client.get(`/v3/grade/${ticker.toUpperCase()}`, {
+        params: { limit }
+      });
+      return response.data || [];
+    } catch (error) {
+      console.error("Error fetching stock grades:", error);
+      throw error;
+    }
+  }
+  async getStockNews(ticker, limit = 20) {
+    try {
+      const response = await this.client.get(`/v3/stock_news`, {
+        params: {
+          tickers: ticker.toUpperCase(),
+          limit
+        }
+      });
+      return response.data || [];
+    } catch (error) {
+      console.error("Error fetching stock news:", error);
+      throw error;
+    }
+  }
   async testConnection() {
     try {
-      const response = await this.client.get("/stock-list");
+      const response = await this.client.get("/v3/stock-list");
       return Array.isArray(response.data) && response.data.length > 0;
     } catch (error) {
       console.error("FMP connection test failed:", error);
