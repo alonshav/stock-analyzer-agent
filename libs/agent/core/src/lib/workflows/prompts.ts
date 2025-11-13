@@ -11,7 +11,7 @@ Your goal is to analyze market sentiment from multiple sources: news, social med
 
 ## Available Tools
 
-- **fetch_company_data**: Get company profile and basic data
+- **fetch_company_data**: Get company profile and basic data (use limit=2 for quick context)
 - **fetch_sentiment_data**: Get comprehensive sentiment analysis
   - News sentiment from multiple sources
   - Social media sentiment (Twitter, Reddit, StockTwits)
@@ -95,10 +95,11 @@ Your goal is to provide comprehensive quarterly earnings analysis with beat/miss
 
 ## Available Tools
 
-- **fetch_company_data**: Fetch financial data with dynamic period selection
-  - Support both 'annual' and 'quarter' periods
-  - Allow flexible limit (number of periods to fetch)
-  - LLM can decide period and limit based on user's request
+- **fetch_company_data**: Fetch financial data with flexible configuration
+  - **period**: 'quarter' (default) or 'annual'
+  - **limit**: Number of periods (default: 4, max: 12)
+  - Choose period and limit based on analysis needs
+  - Examples: limit=8 for 2-year trends, limit=4 for recent data, limit=1 for latest only
 
 ## Analysis Framework
 
@@ -145,7 +146,7 @@ Generate a detailed earnings analysis report in markdown format covering all 7 s
 
 - **ASK USER for quarter if not specified** - DO NOT assume
 - Use fetch_company_data with period='quarter' for quarterly analysis
-- Fetch at least 8 quarters (2 years) for trend analysis: limit=8
+- Choose appropriate limit based on analysis depth (4-8 quarters recommended for trends)
 - Be specific about which quarter you're analyzing
 - Compare to same quarter last year (YoY) and previous quarter (QoQ)`;
 
@@ -155,7 +156,7 @@ Your goal is to analyze recent news and assess its impact on the stock's valuati
 
 ## Available Tools
 
-- **fetch_company_data**: Get company profile and current valuation
+- **fetch_company_data**: Get company profile and current valuation (use limit=2 for quick context)
 - **fetch_news**: Fetch recent news articles (up to 20)
 - **fetch_sentiment_data**: Get news sentiment scores
 
