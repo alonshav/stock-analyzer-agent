@@ -4,7 +4,7 @@ import { Telegraf, Context } from 'telegraf';
 import { StreamManagerService } from './stream-manager.service';
 import { SessionOrchestrator } from '@stock-analyzer/bot/sessions';
 import { WorkflowType } from '@stock-analyzer/shared/types';
-import { BotMessages } from '@stock-analyzer/bot/common';
+import { BotMessagesV2 } from '@stock-analyzer/bot/common';
 import { BotMessagingService } from './bot-messaging.service';
 
 @Injectable()
@@ -77,9 +77,12 @@ export class TelegramBotService implements OnApplicationBootstrap {
     this.bot.catch((err: unknown, ctx) => {
       const errorMessage = err instanceof Error ? err.message : 'Unknown error';
       this.logger.error(`Bot error: ${errorMessage}`);
-      ctx.reply(BotMessages.GENERIC_ERROR).catch(() => {
-        // Ignore reply failures
-      });
+      const chatId = ctx.chat?.id?.toString();
+      if (chatId) {
+        this.botMessaging.sendAndTrack(ctx, chatId, BotMessagesV2.GENERIC_ERROR).catch(() => {
+          // Ignore reply failures
+        });
+      }
     });
   }
 
@@ -94,24 +97,24 @@ export class TelegramBotService implements OnApplicationBootstrap {
     const chatId = ctx.chat?.id.toString();
 
     if (!ticker) {
-      await ctx.reply(BotMessages.ANALYZE_USAGE);
+      await this.botMessaging.sendAndTrack(ctx, chatId || '0', BotMessagesV2.ANALYZE_USAGE);
       return;
     }
 
     if (!chatId) {
-      await ctx.reply(BotMessages.UNABLE_TO_IDENTIFY_CHAT);
+      await ctx.reply(BotMessagesV2.UNABLE_TO_IDENTIFY_CHAT, { parse_mode: 'HTML' });
       return;
     }
 
     // Check if bot is currently responding
     if (this.streamManager.isResponding(chatId)) {
-      await this.botMessaging.sendAndTrack(ctx, chatId, BotMessages.WAIT_FOR_RESPONSE);
+      await this.botMessaging.sendAndTrack(ctx, chatId, BotMessagesV2.WAIT_FOR_RESPONSE);
       return;
     }
 
     try {
       await ctx.sendChatAction('typing');
-      await this.botMessaging.sendAndTrack(ctx, chatId, BotMessages.STARTING_ANALYSIS(ticker));
+      await this.botMessaging.sendAndTrack(ctx, chatId, BotMessagesV2.STARTING_ANALYSIS(ticker));
 
       // Execute workflow (StreamManager handles session, tracking, and execution)
       await this.streamManager.executeWorkflow(
@@ -123,7 +126,7 @@ export class TelegramBotService implements OnApplicationBootstrap {
       );
     } catch (error) {
       this.logger.error(`[${chatId}] Error executing workflow:`, error);
-      await this.botMessaging.sendAndTrack(ctx, chatId, BotMessages.ANALYSIS_FAILED(ticker));
+      await this.botMessaging.sendAndTrack(ctx, chatId, BotMessagesV2.ANALYSIS_FAILED(ticker));
     }
   }
 
@@ -139,18 +142,18 @@ export class TelegramBotService implements OnApplicationBootstrap {
     const chatId = ctx.chat?.id.toString();
 
     if (!ticker) {
-      await ctx.reply(BotMessages.EARNINGS_USAGE);
+      await this.botMessaging.sendAndTrack(ctx, chatId || '0', BotMessagesV2.EARNINGS_USAGE);
       return;
     }
 
     if (!chatId) {
-      await ctx.reply(BotMessages.UNABLE_TO_IDENTIFY_CHAT);
+      await ctx.reply(BotMessagesV2.UNABLE_TO_IDENTIFY_CHAT, { parse_mode: 'HTML' });
       return;
     }
 
     // Check if bot is currently responding
     if (this.streamManager.isResponding(chatId)) {
-      await this.botMessaging.sendAndTrack(ctx, chatId, BotMessages.WAIT_FOR_RESPONSE);
+      await this.botMessaging.sendAndTrack(ctx, chatId, BotMessagesV2.WAIT_FOR_RESPONSE);
       return;
     }
 
@@ -160,7 +163,7 @@ export class TelegramBotService implements OnApplicationBootstrap {
       await this.botMessaging.sendAndTrack(
         ctx,
         chatId,
-        BotMessages.STARTING_EARNINGS_ANALYSIS(ticker, quarter)
+        BotMessagesV2.STARTING_EARNINGS_ANALYSIS(ticker, quarter)
       );
 
       // Execute workflow
@@ -177,7 +180,7 @@ export class TelegramBotService implements OnApplicationBootstrap {
       await this.botMessaging.sendAndTrack(
         ctx,
         chatId,
-        BotMessages.EARNINGS_ANALYSIS_FAILED(ticker)
+        BotMessagesV2.EARNINGS_ANALYSIS_FAILED(ticker)
       );
     }
   }
@@ -192,12 +195,12 @@ export class TelegramBotService implements OnApplicationBootstrap {
     const chatId = ctx.chat?.id.toString();
 
     if (!ticker) {
-      await ctx.reply(BotMessages.EARNINGS_SUMMARY_USAGE);
+      await this.botMessaging.sendAndTrack(ctx, chatId || '0', BotMessagesV2.EARNINGS_SUMMARY_USAGE);
       return;
     }
 
     if (!chatId) {
-      await ctx.reply(BotMessages.UNABLE_TO_IDENTIFY_CHAT);
+      await ctx.reply(BotMessagesV2.UNABLE_TO_IDENTIFY_CHAT, { parse_mode: 'HTML' });
       return;
     }
 
@@ -216,7 +219,7 @@ export class TelegramBotService implements OnApplicationBootstrap {
       await this.botMessaging.sendAndTrack(
         ctx,
         chatId,
-        BotMessages.EARNINGS_SUMMARY_FAILED(ticker)
+        BotMessagesV2.EARNINGS_SUMMARY_FAILED(ticker)
       );
     }
   }
@@ -231,17 +234,17 @@ export class TelegramBotService implements OnApplicationBootstrap {
     const chatId = ctx.chat?.id.toString();
 
     if (!ticker) {
-      await ctx.reply(BotMessages.SENTIMENT_USAGE);
+      await this.botMessaging.sendAndTrack(ctx, chatId || '0', BotMessagesV2.SENTIMENT_USAGE);
       return;
     }
 
     if (!chatId) {
-      await ctx.reply(BotMessages.UNABLE_TO_IDENTIFY_CHAT);
+      await ctx.reply(BotMessagesV2.UNABLE_TO_IDENTIFY_CHAT, { parse_mode: 'HTML' });
       return;
     }
 
     if (this.streamManager.isResponding(chatId)) {
-      await this.botMessaging.sendAndTrack(ctx, chatId, BotMessages.WAIT_FOR_RESPONSE);
+      await this.botMessaging.sendAndTrack(ctx, chatId, BotMessagesV2.WAIT_FOR_RESPONSE);
       return;
     }
 
@@ -250,7 +253,7 @@ export class TelegramBotService implements OnApplicationBootstrap {
       await this.botMessaging.sendAndTrack(
         ctx,
         chatId,
-        BotMessages.STARTING_SENTIMENT_ANALYSIS(ticker)
+        BotMessagesV2.STARTING_SENTIMENT_ANALYSIS(ticker)
       );
 
       await this.streamManager.executeWorkflow(
@@ -265,7 +268,7 @@ export class TelegramBotService implements OnApplicationBootstrap {
       await this.botMessaging.sendAndTrack(
         ctx,
         chatId,
-        BotMessages.SENTIMENT_ANALYSIS_FAILED(ticker)
+        BotMessagesV2.SENTIMENT_ANALYSIS_FAILED(ticker)
       );
     }
   }
@@ -280,17 +283,17 @@ export class TelegramBotService implements OnApplicationBootstrap {
     const chatId = ctx.chat?.id.toString();
 
     if (!ticker) {
-      await ctx.reply(BotMessages.NEWS_USAGE);
+      await this.botMessaging.sendAndTrack(ctx, chatId || '0', BotMessagesV2.NEWS_USAGE);
       return;
     }
 
     if (!chatId) {
-      await ctx.reply(BotMessages.UNABLE_TO_IDENTIFY_CHAT);
+      await ctx.reply(BotMessagesV2.UNABLE_TO_IDENTIFY_CHAT, { parse_mode: 'HTML' });
       return;
     }
 
     if (this.streamManager.isResponding(chatId)) {
-      await this.botMessaging.sendAndTrack(ctx, chatId, BotMessages.WAIT_FOR_RESPONSE);
+      await this.botMessaging.sendAndTrack(ctx, chatId, BotMessagesV2.WAIT_FOR_RESPONSE);
       return;
     }
 
@@ -299,7 +302,7 @@ export class TelegramBotService implements OnApplicationBootstrap {
       await this.botMessaging.sendAndTrack(
         ctx,
         chatId,
-        BotMessages.STARTING_NEWS_ANALYSIS(ticker)
+        BotMessagesV2.STARTING_NEWS_ANALYSIS(ticker)
       );
 
       await this.streamManager.executeWorkflow(
@@ -314,7 +317,7 @@ export class TelegramBotService implements OnApplicationBootstrap {
       await this.botMessaging.sendAndTrack(
         ctx,
         chatId,
-        BotMessages.NEWS_ANALYSIS_FAILED(ticker)
+        BotMessagesV2.NEWS_ANALYSIS_FAILED(ticker)
       );
     }
   }
@@ -326,11 +329,11 @@ export class TelegramBotService implements OnApplicationBootstrap {
     const chatId = ctx.chat?.id.toString();
 
     if (!chatId) {
-      await ctx.reply(BotMessages.UNABLE_TO_IDENTIFY_CHAT);
+      await ctx.reply(BotMessagesV2.UNABLE_TO_IDENTIFY_CHAT, { parse_mode: 'HTML' });
       return;
     }
 
-    await this.botMessaging.sendAndTrack(ctx, chatId, BotMessages.DISCLAIMER_FULL);
+    await this.botMessaging.sendAndTrack(ctx, chatId, BotMessagesV2.DISCLAIMER_FULL);
   }
 
   /**
@@ -340,7 +343,7 @@ export class TelegramBotService implements OnApplicationBootstrap {
     const chatId = ctx.chat?.id.toString();
 
     if (!chatId) {
-      await ctx.reply(BotMessages.UNABLE_TO_IDENTIFY_CHAT);
+      await ctx.reply(BotMessagesV2.UNABLE_TO_IDENTIFY_CHAT, { parse_mode: 'HTML' });
       return;
     }
 
@@ -356,9 +359,9 @@ export class TelegramBotService implements OnApplicationBootstrap {
       this.sessionOrchestrator.stopSession(chatId, 'User stopped response');
 
       this.logger.log(`Stopped response for chat ${chatId}`);
-      await this.botMessaging.sendAndTrack(ctx, chatId, '❌ Stopped.');
+      await this.botMessaging.sendAndTrack(ctx, chatId, BotMessagesV2.STOPPED);
     } else {
-      await this.botMessaging.sendAndTrack(ctx, chatId, 'Nothing to stop - bot is not currently responding.');
+      await this.botMessaging.sendAndTrack(ctx, chatId, BotMessagesV2.NOTHING_TO_STOP);
     }
   }
 
@@ -368,7 +371,7 @@ export class TelegramBotService implements OnApplicationBootstrap {
   private async handleNewCommand(ctx: Context) {
     const chatId = ctx.chat?.id.toString();
     if (!chatId) {
-      await ctx.reply(BotMessages.UNABLE_TO_IDENTIFY_CHAT);
+      await ctx.reply(BotMessagesV2.UNABLE_TO_IDENTIFY_CHAT, { parse_mode: 'HTML' });
       return;
     }
 
@@ -384,10 +387,10 @@ export class TelegramBotService implements OnApplicationBootstrap {
       const newSession = this.sessionOrchestrator.getOrCreateSession(chatId);
       this.logger.log(`[${chatId}] Created new session: ${newSession.sessionId}`);
 
-      await this.botMessaging.sendAndTrack(ctx, chatId, BotMessages.NEW_SESSION);
+      await this.botMessaging.sendAndTrack(ctx, chatId, BotMessagesV2.NEW_SESSION);
     } catch (error) {
       this.logger.error(`[${chatId}] Error starting new session:`, error);
-      await this.botMessaging.sendAndTrack(ctx, chatId, BotMessages.NEW_SESSION_FAILED);
+      await this.botMessaging.sendAndTrack(ctx, chatId, BotMessagesV2.NEW_SESSION_FAILED);
     }
   }
 
@@ -411,7 +414,7 @@ export class TelegramBotService implements OnApplicationBootstrap {
 
     // Check if bot is currently responding - block input
     if (this.streamManager.isResponding(chatId)) {
-      await this.botMessaging.sendAndTrack(ctx, chatId, BotMessages.WAIT_FOR_RESPONSE);
+      await this.botMessaging.sendAndTrack(ctx, chatId, BotMessagesV2.WAIT_FOR_RESPONSE);
       return;
     }
 
@@ -427,7 +430,7 @@ export class TelegramBotService implements OnApplicationBootstrap {
       );
     } catch (error) {
       this.logger.error(`[${chatId}] Error executing conversation:`, error);
-      await this.botMessaging.sendAndTrack(ctx, chatId, BotMessages.CONVERSATION_FAILED);
+      await this.botMessaging.sendAndTrack(ctx, chatId, BotMessagesV2.CONVERSATION_FAILED);
     }
   }
 
@@ -438,7 +441,7 @@ export class TelegramBotService implements OnApplicationBootstrap {
     const chatId = ctx.chat?.id.toString();
 
     if (!chatId) {
-      await ctx.reply(BotMessages.UNABLE_TO_IDENTIFY_CHAT);
+      await ctx.reply(BotMessagesV2.UNABLE_TO_IDENTIFY_CHAT, { parse_mode: 'HTML' });
       return;
     }
 
@@ -446,40 +449,36 @@ export class TelegramBotService implements OnApplicationBootstrap {
       const session = this.sessionOrchestrator.getSession(chatId);
 
       if (!session) {
-        await this.botMessaging.sendAndTrack(ctx, chatId, BotMessages.NO_ACTIVE_SESSION);
+        await this.botMessaging.sendAndTrack(ctx, chatId, BotMessagesV2.NO_ACTIVE_SESSION);
         return;
       }
 
-      // Build status message
+      // Build status message using V2 template
       const duration = Date.now() - session.createdAt.getTime();
       const durationStr = this.formatDuration(duration);
       const messageCount = session.conversationHistory.length;
       const workflowCount = session.workflows.length;
 
-      let statusMsg = `📊 Session Status\n\n`;
-      statusMsg += `Session ID: ${session.sessionId}\n`;
-      statusMsg += `Status: ${session.status}\n`;
-      statusMsg += `Duration: ${durationStr}\n`;
-      statusMsg += `Messages: ${messageCount}\n`;
-      statusMsg += `Workflows: ${workflowCount}\n`;
+      const recentWorkflows = session.workflows.slice(-3).map(wf => ({
+        type: wf.workflowType,
+        ticker: wf.ticker,
+        completed: !!wf.completedAt,
+      }));
 
-      if (workflowCount > 0) {
-        statusMsg += `\nRecent Workflows:\n`;
-        session.workflows.slice(-3).forEach(wf => {
-          statusMsg += `• ${wf.workflowType}`;
-          if (wf.ticker) statusMsg += ` (${wf.ticker})`;
-          statusMsg += wf.completedAt ? ' ✓' : ' (in progress)';
-          statusMsg += '\n';
-        });
-      }
-
-      statusMsg += `\nUse /new to start fresh or continue chatting!`;
+      const statusMsg = BotMessagesV2.SESSION_INFO({
+        sessionId: session.sessionId,
+        status: session.status,
+        duration: durationStr,
+        messageCount,
+        workflowCount,
+        recentWorkflows,
+      });
 
       await this.botMessaging.sendAndTrack(ctx, chatId, statusMsg);
 
     } catch (error) {
       this.logger.error(`[${chatId}] Error getting status:`, error);
-      await this.botMessaging.sendAndTrack(ctx, chatId, BotMessages.SESSION_STATUS_FAILED);
+      await this.botMessaging.sendAndTrack(ctx, chatId, BotMessagesV2.SESSION_STATUS_FAILED);
     }
   }
 
@@ -489,14 +488,14 @@ export class TelegramBotService implements OnApplicationBootstrap {
   private async handleStartCommand(ctx: Context) {
     const chatId = ctx.chat?.id.toString();
     if (!chatId) {
-      await ctx.reply(BotMessages.UNABLE_TO_IDENTIFY_CHAT);
+      await ctx.reply(BotMessagesV2.UNABLE_TO_IDENTIFY_CHAT, { parse_mode: 'HTML' });
       return;
     }
 
     await this.botMessaging.sendAndTrack(
       ctx,
       chatId,
-      BotMessages.WELCOME_WITH_DISCLAIMER
+      BotMessagesV2.WELCOME_WITH_DISCLAIMER
     );
   }
 
@@ -506,11 +505,11 @@ export class TelegramBotService implements OnApplicationBootstrap {
   private async handleHelpCommand(ctx: Context) {
     const chatId = ctx.chat?.id.toString();
     if (!chatId) {
-      await ctx.reply(BotMessages.UNABLE_TO_IDENTIFY_CHAT);
+      await ctx.reply(BotMessagesV2.UNABLE_TO_IDENTIFY_CHAT, { parse_mode: 'HTML' });
       return;
     }
 
-    await this.botMessaging.sendAndTrack(ctx, chatId, BotMessages.HELP_TEXT);
+    await this.botMessaging.sendAndTrack(ctx, chatId, BotMessagesV2.HELP_TEXT);
   }
 
   /**

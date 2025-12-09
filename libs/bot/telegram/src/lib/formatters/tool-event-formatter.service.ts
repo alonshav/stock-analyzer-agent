@@ -14,19 +14,21 @@ import {
 /**
  * ToolEventFormatterService - Format Tool Call and Result Messages
  *
- * SINGLE RESPONSIBILITY: Transform tool events into user-friendly messages
+ * SINGLE RESPONSIBILITY: Transform tool events into user-friendly HTML messages
  *
  * Handles:
  * - Tool call notifications (what's being fetched)
  * - Tool result messages (what was retrieved)
  * - Rich context extraction from tool inputs
+ *
+ * All messages use HTML formatting for Telegram parse_mode: 'HTML'
  */
 @Injectable()
 export class ToolEventFormatterService {
   private readonly logger = new Logger(ToolEventFormatterService.name);
 
   /**
-   * Format tool call notification
+   * Format tool call notification (HTML)
    */
   formatToolCall(data: ToolEvent): string {
     const cleanToolName = this.getCleanToolName(data.toolName);
@@ -39,16 +41,16 @@ export class ToolEventFormatterService {
     } else if (isToolName(data.toolName, ToolName.GENERATE_PDF)) {
       return this.formatGeneratePDF(input, data.ticker);
     } else {
-      return `🔧 ${cleanToolName}...`;
+      return `🔧 <b>${cleanToolName}...</b>`;
     }
   }
 
   /**
-   * Format tool result notification
+   * Format tool result notification (HTML)
    */
   formatToolResult(data: ToolResultEvent): string {
     if (!data.toolName) {
-      return '✅ Tool completed successfully';
+      return '✅ <b>Tool completed successfully</b>';
     }
 
     const input = data.toolInput || {};
@@ -58,83 +60,87 @@ export class ToolEventFormatterService {
       const period = (input['period'] as PeriodType) || PeriodType.QUARTERLY;
       const limit = (input['limit'] as number) || 4;
 
-      let message = `✅ Financial data retrieved successfully!\n\n`;
+      let message = `✅ <b>Financial Data Retrieved!</b>\n\n`;
 
       if (dataTypes.length > 0) {
         const typeLabels = dataTypes.map((type: string) => {
           return FinancialDataTypeLabel[type as FinancialDataType] || type;
         });
-        message += `📊 Data fetched:\n`;
+        message += `<b>Data fetched:</b>\n`;
         typeLabels.forEach((label: string) => {
-          message += `  • ${label}\n`;
+          message += `  ▪ ${label}\n`;
         });
       }
 
-      message += `\n⏱️ Period: ${period === PeriodType.QUARTERLY ? 'Last ' + limit + ' quarters' : 'Last ' + limit + ' years'}\n\n`;
-      message += `⏰ Analysis may take 1-2 minutes. Please wait...`;
+      message += `\n<b>Period:</b> ${period === PeriodType.QUARTERLY ? 'Last ' + limit + ' quarters' : 'Last ' + limit + ' years'}\n\n`;
+      message += `<i>⏰ Analysis may take 1-2 minutes. Please wait...</i>`;
 
       return message;
     } else if (isToolName(data.toolName, ToolName.CALCULATE_DCF)) {
       const projectionYears = (input['projectionYears'] as number) || 5;
       const discountRate = (input['discountRate'] as number) || 0.10;
 
-      return `✅ DCF valuation completed!\n\n` +
-             `📈 Parameters:\n` +
-             `  • Projection: ${projectionYears} years\n` +
-             `  • Discount rate: ${(discountRate * 100).toFixed(1)}%`;
+      return `✅ <b>DCF Valuation Complete!</b>\n\n` +
+             `<b>Parameters:</b>\n` +
+             `  ▪ Projection: ${projectionYears} years\n` +
+             `  ▪ Discount rate: ${(discountRate * 100).toFixed(1)}%`;
     } else if (isToolName(data.toolName, ToolName.GENERATE_PDF)) {
       const reportType = (input['reportType'] as ReportType) || ReportType.SUMMARY;
       const label = ReportTypeLabel[reportType as ReportType] || reportType;
 
-      return `✅ ${label} PDF generated successfully!`;
+      return `✅ <b>${label} PDF Generated!</b>\n\n<i>📨 Sending document now...</i>`;
     } else {
-      return '✅ Tool completed successfully';
+      return '✅ <b>Tool completed successfully</b>';
     }
   }
 
   /**
-   * Format fetch_company_data tool call
+   * Format fetch_company_data tool call (HTML)
    */
   private formatFetchCompanyData(input: Record<string, unknown>, ticker: string): string {
     const dataTypes = (input['dataTypes'] as string[]) || [];
     const period = (input['period'] as PeriodType) || PeriodType.QUARTERLY;
     const limit = (input['limit'] as number) || 4;
 
-    let message = `📊 Fetching ${ticker} financial data...\n`;
+    let message = `📊 <b>Fetching ${ticker} Financial Data</b>\n\n`;
 
     if (dataTypes.length > 0) {
       const typeLabels = dataTypes.map((type: string) => {
         return FinancialDataTypeLabel[type as FinancialDataType] || type;
       });
-      message += `• Data: ${typeLabels.join(', ')}\n`;
+      message += `<b>Data:</b> ${typeLabels.join(', ')}\n`;
     }
 
-    message += `• Period: ${period === PeriodType.QUARTERLY ? 'Last ' + limit + ' quarters' : 'Last ' + limit + ' years'}`;
+    message += `<b>Period:</b> ${period === PeriodType.QUARTERLY ? 'Last ' + limit + ' quarters' : 'Last ' + limit + ' years'}\n\n`;
+    message += `<i>⏳ This may take 30-60 seconds...</i>`;
 
     return message;
   }
 
   /**
-   * Format calculate_dcf tool call
+   * Format calculate_dcf tool call (HTML)
    */
   private formatCalculateDCF(input: Record<string, unknown>, ticker: string): string {
     const projectionYears = (input['projectionYears'] as number) || 5;
     const discountRate = (input['discountRate'] as number) || 0.10;
 
-    return `🧮 Running DCF valuation...\n` +
-           `• Ticker: ${ticker}\n` +
-           `• Projection: ${projectionYears} years\n` +
-           `• Discount rate: ${(discountRate as number * 100).toFixed(1)}%`;
+    return `🧮 <b>Running DCF Valuation</b>\n\n` +
+           `<b>Ticker:</b> <code>${ticker}</code>\n` +
+           `<b>Projection:</b> ${projectionYears} years\n` +
+           `<b>Discount Rate:</b> ${(discountRate as number * 100).toFixed(1)}%\n\n` +
+           `<i>⏳ Calculating intrinsic value...</i>`;
   }
 
   /**
-   * Format generate_pdf tool call
+   * Format generate_pdf tool call (HTML)
    */
   private formatGeneratePDF(input: Record<string, unknown>, ticker: string): string {
     const reportType = (input['reportType'] as ReportType) || ReportType.SUMMARY;
     const label = ReportTypeLabel[reportType as ReportType] || reportType;
 
-    return `📄 Generating ${label} PDF report for ${ticker}...`;
+    return `📄 <b>Generating ${label} PDF Report</b>\n\n` +
+           `<b>Ticker:</b> <code>${ticker}</code>\n\n` +
+           `<i>⏳ Creating document...</i>`;
   }
 
   /**

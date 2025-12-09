@@ -3,7 +3,7 @@ import { Context } from 'telegraf';
 import { SSEClientService } from '@stock-analyzer/bot/stream-client';
 import { SessionOrchestrator, MessageRole } from '@stock-analyzer/bot/sessions';
 import { WorkflowType, StreamEventType } from '@stock-analyzer/shared/types';
-import { BotMessages } from '@stock-analyzer/bot/common';
+import { BotMessagesV2 } from '@stock-analyzer/bot/common';
 import { TelegramFormatterService } from './formatters/telegram-formatter.service';
 import { ToolEventFormatterService } from './formatters/tool-event-formatter.service';
 import { BotMessagingService } from './bot-messaging.service';
@@ -221,22 +221,21 @@ export class StreamManagerService {
       if (data.content) {
         const currentBuffer = this.streamBuffers.get(chatId) || '';
         this.streamBuffers.set(chatId, currentBuffer + data.content);
-        await this.telegramFormatter.sendLongMessage(ctx, data.content, true);
+        await this.telegramFormatter.sendLongMessage(ctx, data.content);
       }
     });
 
     // Handle PARTIAL event
     client.on(StreamEventType.PARTIAL, async (data) => {
       if (data.partialContent) {
-        await this.telegramFormatter.sendLongMessage(ctx, data.partialContent, true);
+        await this.telegramFormatter.sendLongMessage(ctx, data.partialContent);
       }
     });
 
     // Handle THINKING event
     client.on(StreamEventType.THINKING, async () => {
       try {
-        const message = '💭 Thinking...';
-        await this.botMessaging.sendAndTrack(ctx, chatId, message);
+        await this.botMessaging.sendAndTrack(ctx, chatId, BotMessagesV2.THINKING);
         await this.botMessaging.sendTypingAction(ctx);
       } catch (error) {
         this.logger.error('Failed to send thinking message:', error);
@@ -270,8 +269,7 @@ export class StreamManagerService {
       try {
         const pdfBuffer = Buffer.from(data.pdfBase64, 'base64');
         const filename = `${data.ticker}_${data.reportType}_analysis.pdf`;
-
-        const caption = `📄 ${data.ticker} ${data.reportType === 'full' ? 'Full Analysis' : 'Executive Summary'} Report\nFile size: ${Math.round(data.fileSize / 1024)}KB`;
+        const caption = BotMessagesV2.PDF_CAPTION(data.ticker, data.reportType, data.fileSize);
 
         await this.botMessaging.sendDocumentAndTrack(
           ctx,
@@ -287,7 +285,7 @@ export class StreamManagerService {
         await this.botMessaging.sendAndTrack(
           ctx,
           chatId,
-          `⚠️ PDF generated but failed to send. Size: ${Math.round(data.fileSize / 1024)}KB`
+          BotMessagesV2.PDF_SEND_FAILED(data.fileSize)
         );
       }
     });
@@ -308,10 +306,7 @@ export class StreamManagerService {
       await this.botMessaging.sendAndTrack(
         ctx,
         chatId,
-        `✅ Analysis complete!\n\n` +
-        `⏱️ Duration: ${duration}s\n` +
-        `🤖 Model: ${data.metadata.model}\n\n` +
-        `💬 You can now ask follow-up questions!`
+        BotMessagesV2.ANALYSIS_COMPLETE(duration, data.metadata.model)
       );
 
       // Session stays ACTIVE (don't complete session)
@@ -320,7 +315,7 @@ export class StreamManagerService {
     });
 
     // Handle ERROR event
-    client.on(StreamEventType.ERROR, async (data) => {
+    client.on(StreamEventType.ERROR, async () => {
       // Guard: prevent duplicate error handling
       if (this.handledErrors.has(chatId)) {
         this.logger.debug(`[${chatId}] Error already handled, skipping duplicate`);
@@ -328,7 +323,7 @@ export class StreamManagerService {
       }
       this.handledErrors.add(chatId);
 
-      await this.botMessaging.sendAndTrack(ctx, chatId, BotMessages.ANALYSIS_FAILED(ticker));
+      await this.botMessaging.sendAndTrack(ctx, chatId, BotMessagesV2.ANALYSIS_FAILED(ticker));
       this.stopResponding(chatId);
       this.cleanup(chatId);
     });
@@ -354,7 +349,7 @@ export class StreamManagerService {
       }
       this.handledErrors.add(chatId);
 
-      await this.botMessaging.sendAndTrack(ctx, chatId, BotMessages.ANALYSIS_FAILED(ticker));
+      await this.botMessaging.sendAndTrack(ctx, chatId, BotMessagesV2.ANALYSIS_FAILED(ticker));
       this.stopResponding(chatId);
       this.cleanup(chatId);
     });
@@ -378,14 +373,14 @@ export class StreamManagerService {
       if (data.content) {
         const currentBuffer = this.streamBuffers.get(chatId) || '';
         this.streamBuffers.set(chatId, currentBuffer + data.content);
-        await this.telegramFormatter.sendLongMessage(ctx, data.content, true);
+        await this.telegramFormatter.sendLongMessage(ctx, data.content);
       }
     });
 
     // Handle PARTIAL event
     client.on(StreamEventType.PARTIAL, async (data) => {
       if (data.partialContent) {
-        await this.telegramFormatter.sendLongMessage(ctx, data.partialContent, true);
+        await this.telegramFormatter.sendLongMessage(ctx, data.partialContent);
       }
     });
 
@@ -422,7 +417,7 @@ export class StreamManagerService {
     // Handle COMPACTION event
     client.on(StreamEventType.COMPACTION, async () => {
       try {
-        await this.botMessaging.sendAndTrack(ctx, chatId, BotMessages.CONTEXT_COMPACTED);
+        await this.botMessaging.sendAndTrack(ctx, chatId, BotMessagesV2.CONTEXT_COMPACTED);
       } catch (error) {
         this.logger.error('Failed to send compaction message:', error);
       }
@@ -442,7 +437,7 @@ export class StreamManagerService {
     });
 
     // Handle ERROR event
-    client.on(StreamEventType.ERROR, async (data) => {
+    client.on(StreamEventType.ERROR, async () => {
       // Guard: prevent duplicate error handling
       if (this.handledErrors.has(chatId)) {
         this.logger.debug(`[${chatId}] Error already handled, skipping duplicate`);
@@ -450,7 +445,7 @@ export class StreamManagerService {
       }
       this.handledErrors.add(chatId);
 
-      await this.botMessaging.sendAndTrack(ctx, chatId, BotMessages.CONVERSATION_FAILED);
+      await this.botMessaging.sendAndTrack(ctx, chatId, BotMessagesV2.CONVERSATION_FAILED);
       this.stopResponding(chatId);
       this.cleanup(chatId);
     });
@@ -476,7 +471,7 @@ export class StreamManagerService {
       }
       this.handledErrors.add(chatId);
 
-      await this.botMessaging.sendAndTrack(ctx, chatId, BotMessages.CONVERSATION_FAILED);
+      await this.botMessaging.sendAndTrack(ctx, chatId, BotMessagesV2.CONVERSATION_FAILED);
       this.stopResponding(chatId);
       this.cleanup(chatId);
     });
